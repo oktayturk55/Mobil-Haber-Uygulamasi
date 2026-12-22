@@ -18,6 +18,15 @@ struct AramaView: View {
     var body: some View {
         NavigationView {
             VStack {
+                if let errorMessage = viewModel.errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("newsErrorMessage")
+                } else if let noticeMessage = viewModel.noticeMessage {
+                    Text(noticeMessage).font(.footnote).foregroundColor(.secondary).padding(.horizontal)
+                }
                 TextField("Haber ara...", text: $searchText)
                     .padding()
                     .background(Color.gray.opacity(0.2))

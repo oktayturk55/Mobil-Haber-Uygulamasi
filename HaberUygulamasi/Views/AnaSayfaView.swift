@@ -12,6 +12,18 @@ struct AnaSayfaView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 10) {
+                if let errorMessage = viewModel.errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("newsErrorMessage")
+                } else if let noticeMessage = viewModel.noticeMessage {
+                    Text(noticeMessage)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
                         NavigationLink(destination: GundemView()) { kategoriButonu("Gündem") }

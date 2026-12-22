@@ -3,6 +3,9 @@ import UserNotifications
 
 class NewsViewModel: ObservableObject {
     @Published var articles: [Article] = []
+    @Published private(set) var errorMessage: String?
+    @Published private(set) var noticeMessage: String?
+    @Published private(set) var isLoading = false
     @Published var bookmarkedArticles: [Article] = [] {
         didSet {
             saveBookmarks()
@@ -15,26 +18,69 @@ class NewsViewModel: ObservableObject {
         loadLocalArticles()
     }
 
-    func fetchNews(category: String = "general") {
-        let language = AppSettings.language
-        let country = AppSettings.country
-        let urlString = "https://newsapi.org/v2/top-headlines?country=\(country)&category=\(category)&language=\(language)&apiKey=35f7a8af97044948bad15f1d096e1330"
+    func fetchNews(category: String = "general", countryOverride: String? = nil) {
+        let country = countryOverride ?? AppSettings.country
+        if countryOverride == nil {
+            noticeMessage = nil
+        }
+        guard let apiKey = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !apiKey.isEmpty else {
+            errorMessage = "NewsAPI anahtarı ayarlanmamış. Xcode Scheme ayarlarında NEWS_API_KEY ortam değişkenini ekleyin."
+            return
+        }
 
-        guard let url = URL(string: urlString) else { return }
+        var components = URLComponents(string: "https://newsapi.org/v2/top-headlines")!
+        components.queryItems = [
+            URLQueryItem(name: "country", value: country),
+            URLQueryItem(name: "category", value: category)
+        ]
+        guard let url = components.url else {
+            errorMessage = "Haber isteği hazırlanamadı."
+            return
+        }
 
-        URLSession.shared.dataTask(with: url) { data, response, error in
-            if let data = data {
+        var request = URLRequest(url: url)
+        request.setValue(apiKey, forHTTPHeaderField: "X-Api-Key")
+        isLoading = true
+        errorMessage = nil
+
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                self.isLoading = false
+                if let error {
+                    self.errorMessage = "Haberler yüklenemedi: \(error.localizedDescription)"
+                    return
+                }
+                guard let data, let httpResponse = response as? HTTPURLResponse else {
+                    self.errorMessage = "Sunucudan geçerli bir yanıt alınamadı."
+                    return
+                }
+                guard (200...299).contains(httpResponse.statusCode) else {
+                    let apiError = try? JSONDecoder().decode(NewsAPIErrorResponse.self, from: data)
+                    self.errorMessage = Self.message(for: apiError?.code, statusCode: httpResponse.statusCode, fallback: apiError?.message)
+                    return
+                }
                 do {
                     let decodedResponse = try JSONDecoder().decode(NewsResponse.self, from: data)
-                    DispatchQueue.main.async {
-                        self.articles = decodedResponse.articles
-                        self.saveOfflineArticles()
+                    self.articles = decodedResponse.articles
+                    self.saveOfflineArticles()
+                    if decodedResponse.articles.isEmpty && country != "us" {
+                        self.noticeMessage = "Seçilen ülke için haber bulunamadı. ABD başlıkları gösteriliyor."
+                        self.fetchNews(category: category, countryOverride: "us")
                     }
                 } catch {
-                    print("JSON çözümleme hatası: \(error)")
+                    self.errorMessage = "Haber yanıtı okunamadı: \(error.localizedDescription)"
                 }
             }
         }.resume()
+    }
+
+    private static func message(for code: String?, statusCode: Int, fallback: String?) -> String {
+        switch code {
+        case "apiKeyInvalid", "apiKeyDisabled", "apiKeyMissing": return "NewsAPI anahtarı geçersiz, devre dışı veya eksik. Xcode Scheme içindeki NEWS_API_KEY değerini kontrol edin."
+        case "apiKeyExhausted", "rateLimited": return "NewsAPI kullanım sınırına ulaşıldı. Daha sonra tekrar deneyin."
+        case "parameterInvalid", "parametersMissing": return "Haber isteği API tarafından kabul edilmedi: \(fallback ?? "İstek parametrelerini kontrol edin.")"
+        default: return "NewsAPI hatası (HTTP \(statusCode)): \(fallback ?? "Lütfen daha sonra tekrar deneyin.")"
+        }
     }
 
     func toggleBookmark(for article: Article) {
@@ -86,5 +132,10 @@ class NewsViewModel: ObservableObject {
 
         UNUserNotificationCenter.current().add(request)
     }
+}
+
+private struct NewsAPIErrorResponse: Decodable {
+    let code: String?
+    let message: String?
 }
 
