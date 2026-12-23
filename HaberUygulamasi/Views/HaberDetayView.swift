@@ -3,9 +3,9 @@ import UIKit
 
 struct HaberDetayView: View {
     let article: Article
-    @State private var isBookmarked = false
-    @Environment(\.openURL) var openURL
-    @StateObject var viewModel = NewsViewModel()
+    @EnvironmentObject private var bookmarks: BookmarkStore
+
+    private var isBookmarked: Bool { bookmarks.isBookmarked(article) }
 
     var body: some View {
         ScrollView {
@@ -22,9 +22,7 @@ struct HaberDetayView: View {
 
                 HStack {
                     Button(action: {
-                        viewModel.toggleBookmark(for: article)
-                        isBookmarked.toggle()
-                        viewModel.sendLocalNotification(title: "Favoriye Eklendi", body: article.title)
+                        bookmarks.toggleBookmark(for: article)
                     }) {
                         HStack {
                             Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")

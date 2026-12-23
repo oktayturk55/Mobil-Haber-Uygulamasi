@@ -75,7 +75,7 @@ struct AnaSayfaView: View {
 
                 ScrollView {
                     VStack(spacing: 12) {
-                        ForEach(gorselliHaberler) { article in
+                        ForEach(viewModel.articles) { article in
                             NavigationLink(destination: HaberDetayView(article: article)) {
                                 CardView(article: article)
                             }
@@ -88,13 +88,7 @@ struct AnaSayfaView: View {
             }
             .navigationTitle("Haberler")
         }
-        .onAppear {
-            if hasInternetConnection() {
-                viewModel.fetchNews()
-            } else {
-                viewModel.loadLocalArticles()
-            }
-        }
+        .onAppear { viewModel.fetchNews() }
     }
 
     private func kategoriButonu(_ ad: String) -> some View {
@@ -102,8 +96,4 @@ struct AnaSayfaView: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Color.blue.opacity(0.2)).cornerRadius(10)
     }
-}
-
-func hasInternetConnection() -> Bool {
-    return NetworkMonitor.shared.isConnected
 }

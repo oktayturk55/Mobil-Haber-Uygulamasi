@@ -7,7 +7,6 @@ struct Article: Identifiable, Codable, Equatable {
     let description: String?
     let url: String
     let urlToImage: String?
-    var isBookmarked: Bool? = false
 
     static func == (lhs: Article, rhs: Article) -> Bool {
         return lhs.url == rhs.url

@@ -1,28 +1,42 @@
 import Foundation
-import UserNotifications
+import Combine
 
 class NewsViewModel: ObservableObject {
     @Published var articles: [Article] = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var noticeMessage: String?
     @Published private(set) var isLoading = false
-    @Published var bookmarkedArticles: [Article] = [] {
-        didSet {
-            saveBookmarks()
-        }
-    }
-    @Published var offlineArticles: [Article] = []
 
-    init() {
-        loadBookmarks()
-        loadLocalArticles()
+    private var requestID = UUID()
+    private var activeRequest: URLSessionDataTask?
+
+    func fetchNews(category: String = "general") {
+        requestID = UUID()
+        activeRequest?.cancel()
+        let country = AppSettings.country
+        let cacheKey = "offlineArticles.\(country).\(category)"
+        let defaults = UserDefaults.standard
+        // Older versions saved only one unlabelled feed.
+        let legacy = category == "general" ? defaults.data(forKey: "offlineArticles") : nil
+        let data = defaults.data(forKey: cacheKey) ?? legacy
+        articles = data.flatMap { try? JSONDecoder().decode([Article].self, from: $0) } ?? []
+        noticeMessage = nil
+        errorMessage = nil
+        isLoading = false
+        guard NetworkMonitor.shared.isConnected else {
+            showConnectionMessage()
+            return
+        }
+        requestNews(category: category, country: country, cacheKey: cacheKey)
     }
 
-    func fetchNews(category: String = "general", countryOverride: String? = nil) {
-        let country = countryOverride ?? AppSettings.country
-        if countryOverride == nil {
-            noticeMessage = nil
-        }
+    private func showConnectionMessage() {
+        noticeMessage = articles.isEmpty
+            ? "Bağlantı kurulamadı. Çevrimdışı gösterilecek haber yok."
+            : "Bağlantı kurulamadı. Son indirilen haberler gösteriliyor."
+    }
+
+    private func requestNews(category: String, country: String, cacheKey: String, fallback: Bool = false) {
         guard let apiKey = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !apiKey.isEmpty else {
             errorMessage = "NewsAPI anahtarı ayarlanmamış. Xcode Scheme ayarlarında NEWS_API_KEY ortam değişkenini ekleyin."
             return
@@ -43,9 +57,17 @@ class NewsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        let id = requestID
+        activeRequest = URLSession.shared.dataTask(with: request) { data, response, error in
             DispatchQueue.main.async {
+                guard self.requestID == id else { return }
+                self.activeRequest = nil
                 self.isLoading = false
+                if let code = (error as? URLError)?.code,
+                   [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(code) {
+                    self.showConnectionMessage()
+                    return
+                }
                 if let error {
                     self.errorMessage = "Haberler yüklenemedi: \(error.localizedDescription)"
                     return
@@ -61,17 +83,30 @@ class NewsViewModel: ObservableObject {
                 }
                 do {
                     let decodedResponse = try JSONDecoder().decode(NewsResponse.self, from: data)
-                    self.articles = decodedResponse.articles
-                    self.saveOfflineArticles()
-                    if decodedResponse.articles.isEmpty && country != "us" {
+                    let results = decodedResponse.articles
+                    if results.isEmpty && country != "us" {
+                        self.requestNews(category: category, country: "us", cacheKey: cacheKey, fallback: true)
+                        return
+                    }
+                    guard !results.isEmpty else {
+                        self.noticeMessage = self.articles.isEmpty
+                            ? "Haber bulunamadı."
+                            : "Yeni haber bulunamadı. Son indirilen haberler gösteriliyor."
+                        return
+                    }
+                    self.articles = results
+                    if fallback {
                         self.noticeMessage = "Seçilen ülke için haber bulunamadı. ABD başlıkları gösteriliyor."
-                        self.fetchNews(category: category, countryOverride: "us")
+                    }
+                    if let encoded = try? JSONEncoder().encode(results) {
+                        UserDefaults.standard.set(encoded, forKey: cacheKey)
                     }
                 } catch {
                     self.errorMessage = "Haber yanıtı okunamadı: \(error.localizedDescription)"
                 }
             }
-        }.resume()
+        }
+        activeRequest?.resume()
     }
 
     private static func message(for code: String?, statusCode: Int, fallback: String?) -> String {
@@ -83,55 +118,6 @@ class NewsViewModel: ObservableObject {
         }
     }
 
-    func toggleBookmark(for article: Article) {
-        if let index = bookmarkedArticles.firstIndex(of: article) {
-            bookmarkedArticles.remove(at: index)
-        } else {
-            bookmarkedArticles.append(article)
-        }
-    }
-
-    func isBookmarked(_ article: Article) -> Bool {
-        bookmarkedArticles.contains(article)
-    }
-
-    func loadLocalArticles() {
-        if let savedData = UserDefaults.standard.data(forKey: "offlineArticles"),
-           let decoded = try? JSONDecoder().decode([Article].self, from: savedData) {
-            offlineArticles = decoded
-        }
-    }
-
-    private func saveOfflineArticles() {
-        if let encoded = try? JSONEncoder().encode(articles) {
-            UserDefaults.standard.set(encoded, forKey: "offlineArticles")
-        }
-    }
-
-    private func saveBookmarks() {
-        if let encoded = try? JSONEncoder().encode(bookmarkedArticles) {
-            UserDefaults.standard.set(encoded, forKey: "bookmarkedArticles")
-        }
-    }
-
-    private func loadBookmarks() {
-        if let savedData = UserDefaults.standard.data(forKey: "bookmarkedArticles"),
-           let decoded = try? JSONDecoder().decode([Article].self, from: savedData) {
-            bookmarkedArticles = decoded
-        }
-    }
-
-    func sendLocalNotification(title: String, body: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
-
-        UNUserNotificationCenter.current().add(request)
-    }
 }
 
 private struct NewsAPIErrorResponse: Decodable {

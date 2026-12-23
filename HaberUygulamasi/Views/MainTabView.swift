@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @StateObject private var bookmarks = BookmarkStore()
+
     var body: some View {
         TabView {
             AnaSayfaView().tabItem { Label("Ana Sayfa", systemImage: "house") }
@@ -8,5 +10,6 @@ struct MainTabView: View {
             KaydedilenlerView().tabItem { Label("Kaydedilenler", systemImage: "bookmark") }
             AyarlarView().tabItem { Label("Ayarlar", systemImage: "gear") }
         }
+        .environmentObject(bookmarks)
     }
 }

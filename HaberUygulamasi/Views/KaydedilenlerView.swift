@@ -1,12 +1,12 @@
 import SwiftUI
 
 struct KaydedilenlerView: View {
-    @StateObject var viewModel = NewsViewModel()
+    @EnvironmentObject private var bookmarks: BookmarkStore
 
     var body: some View {
         NavigationView {
             VStack(spacing: 12) {
-                if viewModel.bookmarkedArticles.isEmpty {
+                if bookmarks.bookmarkedArticles.isEmpty {
                     Text("Henüz favori haber eklenmemiş.")
                         .font(.headline)
                         .foregroundColor(.secondary)
@@ -14,7 +14,7 @@ struct KaydedilenlerView: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 12) {
-                            ForEach(viewModel.bookmarkedArticles) { article in
+                            ForEach(bookmarks.bookmarkedArticles) { article in
                                 NavigationLink(destination: HaberDetayView(article: article)) {
                                     CardView(article: article)
                                 }
