@@ -29,6 +29,5 @@ struct AyarlarView: View {
             }
             .navigationTitle("Ayarlar")
         }
-        .preferredColorScheme(isDarkMode ? .dark : .light)
     }
 }

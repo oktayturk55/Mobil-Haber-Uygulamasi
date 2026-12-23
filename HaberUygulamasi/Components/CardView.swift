@@ -10,9 +10,12 @@ struct CardView: View {
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundColor(.primary)
 
-                Text(article.description?.prefix(50) ?? "") + Text("...")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                if let description = article.description, !description.isEmpty {
+                    Text(description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
             Spacer()
             if let imageUrl = article.urlToImage, let url = URL(string: imageUrl) {
@@ -26,7 +29,11 @@ struct CardView: View {
             }
         }
         .padding()
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white).shadow(radius: 4))
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .shadow(radius: 4)
+        )
         .padding(.horizontal)
     }
 }

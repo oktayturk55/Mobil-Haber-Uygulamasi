@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @AppStorage("isDarkMode") private var isDarkMode = true
     @StateObject private var bookmarks = BookmarkStore()
 
     var body: some View {
@@ -11,5 +12,6 @@ struct MainTabView: View {
             AyarlarView().tabItem { Label("Ayarlar", systemImage: "gear") }
         }
         .environmentObject(bookmarks)
+        .preferredColorScheme(isDarkMode ? .dark : .light)
     }
 }
