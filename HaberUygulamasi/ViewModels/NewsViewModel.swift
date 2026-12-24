@@ -13,12 +13,10 @@ class NewsViewModel: ObservableObject {
     func fetchNews(category: String = "general") {
         requestID = UUID()
         activeRequest?.cancel()
-        let country = AppSettings.country
-        let cacheKey = "offlineArticles.\(country).\(category)"
-        let defaults = UserDefaults.standard
-        // Older versions saved only one unlabelled feed.
-        let legacy = category == "general" ? defaults.data(forKey: "offlineArticles") : nil
-        let data = defaults.data(forKey: cacheKey) ?? legacy
+        let country = NewsCountry.selected
+        // Earlier caches could contain US headlines under any country.
+        let cacheKey = "offlineArticles.v2.\(country.rawValue).\(category)"
+        let data = UserDefaults.standard.data(forKey: cacheKey)
         articles = data.flatMap { try? JSONDecoder().decode([Article].self, from: $0) } ?? []
         noticeMessage = nil
         errorMessage = nil
@@ -36,18 +34,13 @@ class NewsViewModel: ObservableObject {
             : "Bağlantı kurulamadı. Son indirilen haberler gösteriliyor."
     }
 
-    private func requestNews(category: String, country: String, cacheKey: String, fallback: Bool = false) {
+    private func requestNews(category: String, country: NewsCountry, cacheKey: String) {
         guard let apiKey = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !apiKey.isEmpty else {
             errorMessage = "NewsAPI anahtarı ayarlanmamış. Xcode Scheme ayarlarında NEWS_API_KEY ortam değişkenini ekleyin."
             return
         }
 
-        var components = URLComponents(string: "https://newsapi.org/v2/top-headlines")!
-        components.queryItems = [
-            URLQueryItem(name: "country", value: country),
-            URLQueryItem(name: "category", value: category)
-        ]
-        guard let url = components.url else {
+        guard let url = country.newsURL(category: category) else {
             errorMessage = "Haber isteği hazırlanamadı."
             return
         }
@@ -84,10 +77,6 @@ class NewsViewModel: ObservableObject {
                 do {
                     let decodedResponse = try JSONDecoder().decode(NewsResponse.self, from: data)
                     let results = decodedResponse.articles
-                    if results.isEmpty && country != "us" {
-                        self.requestNews(category: category, country: "us", cacheKey: cacheKey, fallback: true)
-                        return
-                    }
                     guard !results.isEmpty else {
                         self.noticeMessage = self.articles.isEmpty
                             ? "Haber bulunamadı."
@@ -95,9 +84,6 @@ class NewsViewModel: ObservableObject {
                         return
                     }
                     self.articles = results
-                    if fallback {
-                        self.noticeMessage = "Seçilen ülke için haber bulunamadı. ABD başlıkları gösteriliyor."
-                    }
                     if let encoded = try? JSONEncoder().encode(results) {
                         UserDefaults.standard.set(encoded, forKey: cacheKey)
                     }
