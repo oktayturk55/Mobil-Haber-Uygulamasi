@@ -38,57 +38,12 @@ struct AnaSayfaView: View {
                     }.padding(.horizontal)
                 }
 
-                if viewModel.showsSkeleton {
-                    SkeletonBlock()
-                        .frame(height: 220)
-                        .padding(.horizontal)
-                        .padding(.vertical, 10)
-                        .accessibilityHidden(true)
-                } else if !gorselliHaberler.isEmpty {
-                    ZStack {
-                        TabView(selection: $currentIndex) {
-                            ForEach(Array(gorselliHaberler.prefix(5).enumerated()), id: \.offset) { index, article in
-                                NavigationLink(destination: HaberDetayView(article: article)) {
-                                    GeometryReader { geometry in
-                                        NewsImage(address: article.urlToImage)
-                                        .frame(width: geometry.size.width, height: geometry.size.height)
-                                        .background(Color.secondary.opacity(0.3))
-                                        .overlay(LinearGradient(colors: [.black.opacity(0.75), .clear],
-                                                                startPoint: .bottom, endPoint: .top))
-                                        .overlay(alignment: .bottomLeading) {
-                                            Text(article.title)
-                                                .font(.headline)
-                                                .foregroundColor(.white)
-                                                .multilineTextAlignment(.leading)
-                                                .padding(12)
-                                                .padding(.bottom, 16)
-                                        }
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .contentShape(Rectangle())
-                                    }
-                                    .frame(height: 220)
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.horizontal)
-                                .tag(index)
-                            }
-                        }
-                        .tabViewStyle(PageTabViewStyle())
-                        .frame(height: 240)
-                        .onReceive(timer) { _ in
-                            withAnimation {
-                                currentIndex = (currentIndex + 1) % max(gorselliHaberler.prefix(5).count, 1)
-                            }
-                        }
-                    }
-                }
-
                 ScrollView {
                     LazyVStack(spacing: 12) {
+                        slider
                         if viewModel.showsSkeleton { NewsSkeleton() }
                         NewsList(articles: viewModel.articles, pager: viewModel.pager, loadMore: viewModel.loadMore)
                     }
-                    .padding(.top)
                 }
                 .background(Color(.systemGroupedBackground))
                 .modifier(NewsRefresh(model: viewModel))
@@ -97,6 +52,53 @@ struct AnaSayfaView: View {
                 }
             }
             .navigationTitle("Haberler")
+        }
+    }
+
+    @ViewBuilder
+    private var slider: some View {
+        if viewModel.showsSkeleton {
+            SkeletonBlock()
+                .frame(height: 220)
+                .padding(.horizontal)
+                .padding(.vertical, 10)
+                .accessibilityHidden(true)
+        } else if !gorselliHaberler.isEmpty {
+            TabView(selection: $currentIndex) {
+                ForEach(Array(gorselliHaberler.prefix(5).enumerated()), id: \.offset) { index, article in
+                    NavigationLink(destination: HaberDetayView(article: article)) {
+                        GeometryReader { geometry in
+                            NewsImage(address: article.urlToImage)
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .background(Color.secondary.opacity(0.3))
+                                .overlay(LinearGradient(colors: [.black.opacity(0.75), .clear],
+                                                        startPoint: .bottom, endPoint: .top))
+                                .overlay(alignment: .bottomLeading) {
+                                    Text(article.title)
+                                        .font(.headline)
+                                        .foregroundColor(.white)
+                                        .multilineTextAlignment(.leading)
+                                        .padding(12)
+                                        .padding(.bottom, 16)
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .contentShape(Rectangle())
+                        }
+                        .frame(height: 220)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal)
+                    .accessibilityIdentifier("headline.\(index)")
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(PageTabViewStyle())
+            .frame(height: 240)
+            .onReceive(timer) { _ in
+                withAnimation {
+                    currentIndex = (currentIndex + 1) % max(gorselliHaberler.prefix(5).count, 1)
+                }
+            }
         }
     }
 
