@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct AnaSayfaView: View {
     @StateObject var viewModel = NewsViewModel()
@@ -26,7 +27,7 @@ struct AnaSayfaView: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
-                        NavigationLink(destination: GundemView()) { kategoriButonu("Gündem") }
+                        NavigationLink(destination: GundemView(viewModel: viewModel)) { kategoriButonu("Gündem") }
                         NavigationLink(destination: TeknolojiView()) { kategoriButonu("Teknoloji") }
                         NavigationLink(destination: SporView()) { kategoriButonu("Spor") }
                         NavigationLink(destination: FinansView()) { kategoriButonu("Finans") }
@@ -88,10 +89,13 @@ struct AnaSayfaView: View {
                     .padding(.top)
                 }
                 .background(Color(.systemGroupedBackground))
+                .modifier(NewsRefresh(model: viewModel))
+                .onChange(of: gorselliHaberler.count) { _, count in
+                    if currentIndex >= count { currentIndex = 0 }
+                }
             }
             .navigationTitle("Haberler")
         }
-        .onAppear { viewModel.fetchNews() }
     }
 
     private func kategoriButonu(_ ad: LocalizedStringKey) -> some View {

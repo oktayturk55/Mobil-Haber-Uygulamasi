@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct GundemView: View {
-    @StateObject var viewModel = NewsViewModel()
+    @ObservedObject var viewModel: NewsViewModel
 
     var body: some View {
         ScrollView {
@@ -22,8 +22,6 @@ struct GundemView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Gündem")
-        .onAppear {
-            viewModel.fetchNews(category: "general")
-        }
+        .modifier(NewsRefresh(model: viewModel))
     }
 }

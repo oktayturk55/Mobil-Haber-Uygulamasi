@@ -1,112 +1,100 @@
-import Foundation
 import SwiftUI
+import Combine
 
-class NewsViewModel: ObservableObject {
-    @Published var articles: [Article] = []
+@MainActor
+final class NewsViewModel: ObservableObject {
+    @Published private(set) var articles: [Article] = []
     @Published private(set) var errorMessage: LocalizedStringKey?
     @Published private(set) var noticeMessage: LocalizedStringKey?
-    @Published private(set) var isLoading = false
 
-    private var requestID = UUID()
-    private var activeRequest: URLSessionDataTask?
+    private let defaults: UserDefaults
+    private let url: URL?
+    private let cacheKey: String
+    private var timestampKey: String { cacheKey + ".updatedAt" }
+    private var needsReconnect = false
+    private var active: Task<Void, Never>?
+    private let fetch: @MainActor (URL) async throws -> [Article]
 
-    func fetchNews(category: String = "general") {
-        requestID = UUID()
-        activeRequest?.cancel()
-        let country = NewsCountry.selected
-        // Earlier caches could contain US headlines under any country.
-        let cacheKey = "offlineArticles.v2.\(country.rawValue).\(category)"
-        let data = UserDefaults.standard.data(forKey: cacheKey)
-        articles = data.flatMap { try? JSONDecoder().decode([Article].self, from: $0) } ?? []
-        noticeMessage = nil
-        errorMessage = nil
-        isLoading = false
-        guard NetworkMonitor.shared.isConnected else {
+    init(category: String = "general", country: NewsCountry = .selected,
+         defaults: UserDefaults = .standard,
+         fetch: @escaping @MainActor (URL) async throws -> [Article] = NewsAPI.fetch) {
+        self.defaults = defaults
+        self.fetch = fetch
+        url = country.newsURL(category: category)
+        cacheKey = "offlineArticles.v2.\(country.rawValue).\(category)"
+        if let data = defaults.data(forKey: cacheKey),
+           let saved = try? JSONDecoder().decode([Article].self, from: data) {
+            articles = saved
+        }
+    }
+
+    func load(online: Bool, force: Bool = false, now: Date = Date()) async {
+        guard !Task.isCancelled else { return }
+        guard online else {
+            active?.cancel()
+            active = nil
             showConnectionMessage()
             return
         }
-        requestNews(category: category, country: country, cacheKey: cacheKey)
-    }
-
-    private func showConnectionMessage() {
-        noticeMessage = articles.isEmpty
-            ? "Bağlantı kurulamadı. Çevrimdışı gösterilecek haber yok."
-            : "Bağlantı kurulamadı. Son indirilen haberler gösteriliyor."
-    }
-
-    private func requestNews(category: String, country: NewsCountry, cacheKey: String) {
-        guard let apiKey = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !apiKey.isEmpty else {
-            errorMessage = "NewsAPI anahtarı ayarlanmamış."
+        if let active {
+            await active.value
             return
         }
 
-        guard let url = country.newsURL(category: category) else {
+        errorMessage = nil
+        noticeMessage = nil
+        if !force, !needsReconnect, !articles.isEmpty,
+           let timestamp = defaults.object(forKey: timestampKey) as? Date,
+           (0..<900).contains(now.timeIntervalSince(timestamp)) {
+            return
+        }
+
+        needsReconnect = false
+        guard let url else {
             errorMessage = "Haber isteği hazırlanamadı."
             return
         }
 
-        var request = URLRequest(url: url)
-        request.setValue(apiKey, forHTTPHeaderField: "X-Api-Key")
-        isLoading = true
-        errorMessage = nil
-
-        let id = requestID
-        activeRequest = URLSession.shared.dataTask(with: request) { data, response, error in
-            DispatchQueue.main.async {
-                guard self.requestID == id else { return }
-                self.activeRequest = nil
-                self.isLoading = false
-                if let code = (error as? URLError)?.code,
-                   [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(code) {
-                    self.showConnectionMessage()
+        let task = Task {
+            defer { if !Task.isCancelled { active = nil } }
+            do {
+                let results = try await fetch(url)
+                try Task.checkCancellation()
+                guard !results.isEmpty else {
+                    noticeMessage = articles.isEmpty
+                        ? "Haber bulunamadı."
+                        : "Yeni haber bulunamadı. Son indirilen haberler gösteriliyor."
                     return
                 }
-                if error != nil {
-                    self.errorMessage = "Haberler yüklenemedi. Lütfen tekrar deneyin."
-                    return
+                articles = results
+                if let data = try? JSONEncoder().encode(results) {
+                    defaults.set(data, forKey: cacheKey)
+                    defaults.set(now, forKey: timestampKey)
                 }
-                guard let data, let httpResponse = response as? HTTPURLResponse else {
-                    self.errorMessage = "Sunucudan geçerli bir yanıt alınamadı."
-                    return
-                }
-                guard (200...299).contains(httpResponse.statusCode) else {
-                    let apiError = try? JSONDecoder().decode(NewsAPIErrorResponse.self, from: data)
-                    self.errorMessage = Self.message(for: apiError?.code, statusCode: httpResponse.statusCode)
-                    return
-                }
-                do {
-                    let decodedResponse = try JSONDecoder().decode(NewsResponse.self, from: data)
-                    let results = decodedResponse.articles
-                    guard !results.isEmpty else {
-                        self.noticeMessage = self.articles.isEmpty
-                            ? "Haber bulunamadı."
-                            : "Yeni haber bulunamadı. Son indirilen haberler gösteriliyor."
-                        return
-                    }
-                    self.articles = results
-                    if let encoded = try? JSONEncoder().encode(results) {
-                        UserDefaults.standard.set(encoded, forKey: cacheKey)
-                    }
-                } catch {
-                    self.errorMessage = "Haber yanıtı okunamadı."
+            } catch {
+                guard !Task.isCancelled else { return }
+                if let failure = error as? NewsAPI.Failure {
+                    errorMessage = failure.message
+                } else if let networkError = error as? URLError,
+                          [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
+                           .cannotConnectToHost, .dnsLookupFailed].contains(networkError.code) {
+                    showConnectionMessage()
+                } else if error is DecodingError {
+                    errorMessage = "Haber yanıtı okunamadı."
+                } else {
+                    errorMessage = "Haberler yüklenemedi. Lütfen tekrar deneyin."
                 }
             }
         }
-        activeRequest?.resume()
+        active = task
+        await task.value
     }
 
-    static func message(for code: String?, statusCode: Int) -> LocalizedStringKey {
-        switch code {
-        case "apiKeyInvalid", "apiKeyDisabled", "apiKeyMissing": return "NewsAPI anahtarı geçersiz, devre dışı veya eksik."
-        case "apiKeyExhausted", "rateLimited": return "NewsAPI kullanım sınırına ulaşıldı. Daha sonra tekrar deneyin."
-        case "parameterInvalid", "parametersMissing": return "Haber isteği API tarafından kabul edilmedi."
-        default: return "NewsAPI hatası (HTTP \(statusCode)). Lütfen daha sonra tekrar deneyin."
-        }
+    private func showConnectionMessage() {
+        needsReconnect = true
+        errorMessage = nil
+        noticeMessage = articles.isEmpty
+            ? "Bağlantı kurulamadı. Çevrimdışı gösterilecek haber yok."
+            : "Bağlantı kurulamadı. Son indirilen haberler gösteriliyor."
     }
-
 }
-
-struct NewsAPIErrorResponse: Decodable {
-    let code: String?
-}
-

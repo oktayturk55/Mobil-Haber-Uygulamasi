@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SporView: View {
-    @StateObject var viewModel = NewsViewModel()
+    @StateObject private var viewModel = NewsViewModel(category: "sports")
 
     var body: some View {
         ScrollView {
@@ -22,8 +22,6 @@ struct SporView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Spor")
-        .onAppear {
-            viewModel.fetchNews(category: "sports")
-        }
+        .modifier(NewsRefresh(model: viewModel))
     }
 }

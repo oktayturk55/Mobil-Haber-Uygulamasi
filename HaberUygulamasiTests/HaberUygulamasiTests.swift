@@ -1,28 +1,68 @@
 import XCTest
+import SwiftUI
+import Combine
 @testable import HaberUygulamasi
 
 final class HaberUygulamasiTests: XCTestCase {
-    var viewModel: NewsViewModel!
-
-    override func setUpWithError() throws {
-        viewModel = NewsViewModel()
-    }
-
-    override func tearDownWithError() throws {
-        viewModel = nil
-    }
-
-    func testFetchNewsReturnsArticles() {
-        let expectation = XCTestExpectation(description: "Haberler başarıyla çekilmeli")
-
-        viewModel.fetchNews(category: "technology")
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            XCTAssertGreaterThan(self.viewModel.articles.count, 0, "Haber sayısı 0'dan büyük olmalı")
-            expectation.fulfill()
+    @MainActor
+    func testFeedCacheRefreshAndReconnect() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var calls = 0
+        let fetch: @MainActor (URL) async throws -> [Article] = { _ in
+            calls += 1
+            return [Article(title: "News \(calls)", description: nil, url: "https://example.com", urlToImage: nil)]
         }
+        let now = Date()
+        let feed = NewsViewModel(country: .turkey, defaults: defaults, fetch: fetch)
+        await feed.load(online: true, now: now)
+        XCTAssertEqual(feed.articles.first?.title, "News 1")
+        let reopened = NewsViewModel(country: .turkey, defaults: defaults, fetch: fetch)
+        await reopened.load(online: true, now: now.addingTimeInterval(899))
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(reopened.articles.first?.title, "News 1")
+        await reopened.load(online: true, now: now.addingTimeInterval(900))
+        XCTAssertEqual(calls, 2)
+        await reopened.load(online: true, force: true)
+        XCTAssertEqual(calls, 3)
+        await reopened.load(online: false, force: true)
+        XCTAssertNotNil(reopened.noticeMessage)
+        XCTAssertEqual(reopened.articles.first?.title, "News 3")
+        await reopened.load(online: true)
+        await reopened.load(online: true)
+        XCTAssertEqual(calls, 4)
+        XCTAssertEqual(reopened.articles.first?.title, "News 4")
+        XCTAssertNil(reopened.noticeMessage)
+        let sports = NewsViewModel(category: "sports", country: .turkey, defaults: defaults, fetch: fetch)
+        let us = NewsViewModel(country: .usa, defaults: defaults, fetch: fetch)
+        XCTAssertTrue(sports.articles.isEmpty)
+        XCTAssertTrue(us.articles.isEmpty)
+        await sports.load(online: true)
+        await us.load(online: true)
+        XCTAssertEqual(calls, 6)
+    }
 
-        wait(for: [expectation], timeout: 5.0)
+    @MainActor
+    func testFeedSharesPendingRefreshAndKeepsCacheOnFailure() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var calls = 0
+        let model = NewsViewModel(country: .usa, defaults: defaults) { _ in
+            calls += 1
+            try await Task.sleep(for: .milliseconds(50))
+            if calls > 1 { throw URLError(.notConnectedToInternet) }
+            return [Article(title: "Cached", description: nil, url: "https://example.com", urlToImage: nil)]
+        }
+        async let first: Void = model.load(online: true)
+        async let second: Void = model.load(online: true, force: true)
+        _ = await (first, second)
+        XCTAssertEqual(calls, 1)
+        await model.load(online: true, force: true)
+        XCTAssertEqual(calls, 2)
+        XCTAssertNotNil(model.noticeMessage)
+        XCTAssertEqual(model.articles.first?.title, "Cached")
     }
 
     func testArticleModel() {
@@ -139,5 +179,41 @@ extension HaberUygulamasiTests {
             XCTAssertEqual(value("searchIn"), "title,description")
             XCTAssertTrue(value("domains")?.contains(domain) == true)
         }
+    }
+}
+
+extension HaberUygulamasiTests {
+    @MainActor
+    func testVisibleFeedReloadsOnNetworkChange() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let network = NetworkMonitor(startMonitoring: false)
+        var calls = 0
+        let model = NewsViewModel(country: .turkey, defaults: defaults) { _ in
+            calls += 1
+            return [Article(title: "Feed \(calls)", description: nil, url: "https://example.com", urlToImage: nil)]
+        }
+        await model.load(online: true)
+        let offline = expectation(description: "Çevrimdışı uyarısı")
+        let refreshed = expectation(description: "Bağlantı sonrası güncel haber")
+        let notices = model.$noticeMessage.compactMap { $0 }.first().sink { _ in offline.fulfill() }
+        let articles = model.$articles.dropFirst().first().sink { _ in refreshed.fulfill() }
+        defer { notices.cancel(); articles.cancel() }
+
+        network.isConnected = false
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let content = ScrollView { Text("Test") }.modifier(NewsRefresh(model: model, network: network))
+        window.rootViewController = UIHostingController(rootView: content)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await fulfillment(of: [offline], timeout: 3)
+        XCTAssertEqual(calls, 1)
+        network.isConnected = true
+        await fulfillment(of: [refreshed], timeout: 3)
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(model.articles.first?.title, "Feed 2")
+        XCTAssertNil(model.noticeMessage)
     }
 }

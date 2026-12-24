@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct FinansView: View {
-    @StateObject var viewModel = NewsViewModel()
+    @StateObject private var viewModel = NewsViewModel(category: "business")
 
     var body: some View {
         ScrollView {
@@ -22,8 +22,6 @@ struct FinansView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Finans")
-        .onAppear {
-            viewModel.fetchNews(category: "business")
-        }
+        .modifier(NewsRefresh(model: viewModel))
     }
 }

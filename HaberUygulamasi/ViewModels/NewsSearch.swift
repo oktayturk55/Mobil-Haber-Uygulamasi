@@ -57,7 +57,7 @@ final class NewsSearch: ObservableObject {
     func clear() { updateHistory([]) }
 
     func search(_ request: Request, online: Bool = NetworkMonitor.shared.isConnected,
-                now: Date = Date(), fetch: (URL) async throws -> [Article] = NewsSearch.fetch) async {
+                now: Date = Date(), fetch: (URL) async throws -> [Article] = NewsAPI.fetch) async {
         guard !Task.isCancelled else { return }
         let term = request.term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (3...500).contains(term.count) else {
@@ -86,7 +86,7 @@ final class NewsSearch: ObservableObject {
             state = .results(articles, offline: false)
         } catch {
             guard !Task.isCancelled else { return }
-            if let failure = error as? Failure {
+            if let failure = error as? NewsAPI.Failure {
                 state = .failed(failure.message)
             } else if error is URLError {
                 offlineResults(key, sort: request.sort)
@@ -118,26 +118,5 @@ final class NewsSearch: ObservableObject {
             return ($0.publishedAt ?? "") > ($1.publishedAt ?? "")
         }
         state = .results(results, offline: true)
-    }
-
-    private struct Failure: Error {
-        let message: LocalizedStringKey
-    }
-
-    nonisolated private static func fetch(_ url: URL) async throws -> [Article] {
-        guard let key = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !key.isEmpty else {
-            throw Failure(message: "NewsAPI anahtarı ayarlanmamış.")
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue(key, forHTTPHeaderField: "X-Api-Key")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw Failure(message: "Sunucudan geçerli bir yanıt alınamadı.")
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let code = try? JSONDecoder().decode(NewsAPIErrorResponse.self, from: data).code
-            throw Failure(message: NewsViewModel.message(for: code, statusCode: http.statusCode))
-        }
-        return try JSONDecoder().decode(NewsResponse.self, from: data).articles
     }
 }
