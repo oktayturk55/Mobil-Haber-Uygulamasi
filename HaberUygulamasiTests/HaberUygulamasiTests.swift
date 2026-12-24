@@ -57,3 +57,16 @@ extension HaberUygulamasiTests {
         XCTAssertTrue(store(.turkey).isBookmarked(tr))
     }
 }
+
+extension HaberUygulamasiTests {
+    func testArticleDetails() throws {
+        let data = Data(#"{"title":"Test","source":{"name":"News"},"publishedAt":"2026-01-01T12:00:00Z","url":"https://example.com/story"}"#.utf8)
+        let article = try JSONDecoder().decode(Article.self, from: data)
+        XCTAssertEqual(article.source?.name, "News")
+        XCTAssertNotNil(article.publicationDate)
+        XCTAssertEqual(article.webURL?.host, "example.com")
+        let old = try JSONDecoder().decode(Article.self, from: Data(#"{"title":"Old","url":"file:///test"}"#.utf8))
+        XCTAssertNil(old.publicationDate)
+        XCTAssertNil(old.webURL)
+    }
+}
