@@ -39,7 +39,7 @@ enum NewsCountry: String, CaseIterable {
             URLQueryItem(name: "domains", value: domains),
             URLQueryItem(name: "language", value: locale.identifier),
             URLQueryItem(name: "sortBy", value: sort.rawValue),
-            URLQueryItem(name: "pageSize", value: "20")
+            URLQueryItem(name: "pageSize", value: String(NewsResponse.pageSize))
         ]
         let encoded = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         components?.percentEncodedQuery = encoded
@@ -55,7 +55,8 @@ enum NewsCountry: String, CaseIterable {
             components.path = "/v2/top-headlines"
             components.queryItems = [
                 URLQueryItem(name: "country", value: rawValue),
-                URLQueryItem(name: "category", value: category)
+                URLQueryItem(name: "category", value: category),
+                URLQueryItem(name: "pageSize", value: String(NewsResponse.pageSize))
             ]
         case .turkey, .germany:
             // Everything supports publisher and language filters, but no category parameter.
@@ -64,7 +65,7 @@ enum NewsCountry: String, CaseIterable {
                 URLQueryItem(name: "domains", value: domains),
                 URLQueryItem(name: "language", value: rawValue),
                 URLQueryItem(name: "sortBy", value: "publishedAt"),
-                URLQueryItem(name: "pageSize", value: "20")
+                URLQueryItem(name: "pageSize", value: String(NewsResponse.pageSize))
             ]
             if let keywords = keywords(for: category) {
                 items.append(URLQueryItem(name: "q", value: keywords))
@@ -75,13 +76,32 @@ enum NewsCountry: String, CaseIterable {
         return components.url
     }
 
+    // Explicit publisher sections take precedence over ambiguous words in a headline.
+    func includes(_ article: Article, category: String) -> Bool {
+        guard self != .usa, category != "general",
+              let section = article.webURL?.pathComponents.dropFirst().first?.lowercased()
+        else { return true }
+        switch section {
+        case "spor", "sport", "sports", "fussball", "futbol", "basketbol":
+            return category == "sports"
+        case "teknoloji", "technologie", "technik", "netzwelt", "digital", "wissen-technik":
+            return category == "technology"
+        case "ekonomi", "finans", "wirtschaft", "boerse", "finanzen", "borsa":
+            return category == "business"
+        case "magazin", "panorama", "kultur", "seyahat", "reise", "astroloji", "saglik":
+            return false
+        default:
+            return true
+        }
+    }
+
     private func keywords(for category: String) -> String? {
         switch (self, category) {
-        case (.turkey, "sports"): return "futbol OR basketbol OR voleybol OR spor OR \"Süper Lig\" OR Galatasaray OR Fenerbahçe OR Beşiktaş"
-        case (.turkey, "technology"): return "teknoloji OR \"yapay zeka\" OR yazılım OR \"akıllı telefon\" OR siber OR robot OR Apple OR Google"
+        case (.turkey, "sports"): return "futbol OR basketbol OR voleybol OR tenis OR \"Şampiyonlar Ligi\" OR \"Süper Lig\" OR Galatasaray OR Fenerbahçe OR Trabzonspor OR \"Beşiktaş JK\" OR \"Milli Takım\""
+        case (.turkey, "technology"): return "teknoloji OR \"yapay zeka\" OR yazılım OR \"akıllı telefon\" OR \"siber güvenlik\" OR robotik OR iPhone OR Android OR işlemci OR OpenAI OR uydu"
         case (.turkey, "business"): return "ekonomi OR finans OR borsa OR faiz OR enflasyon OR döviz OR BIST OR \"gram altın\" OR \"altın fiyatları\" OR \"dolar kuru\""
-        case (.germany, "sports"): return "Fußball OR Sport OR Bundesliga OR Basketball OR Tennis"
-        case (.germany, "technology"): return "Technologie OR KI OR Software OR Smartphone OR Digitalisierung OR Apple OR Google"
+        case (.germany, "sports"): return "Fußball OR Bundesliga OR Basketball OR Tennis OR Handball OR Formel-1 OR \"Champions League\""
+        case (.germany, "technology"): return "Technologie OR \"Künstliche Intelligenz\" OR Software OR Smartphone OR Digitalisierung OR Cybersicherheit OR Robotik OR iPhone OR Android OR OpenAI"
         case (.germany, "business"): return "Wirtschaft OR Börse OR Finanzen OR Aktien OR Zinsen OR Inflation"
         default: return nil
         }

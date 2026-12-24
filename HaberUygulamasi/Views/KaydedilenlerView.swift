@@ -4,7 +4,7 @@ struct KaydedilenlerView: View {
     @EnvironmentObject private var bookmarks: BookmarkStore
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 12) {
                 if bookmarks.bookmarkedArticles.isEmpty {
                     Text("Henüz favori haber eklenmemiş.")

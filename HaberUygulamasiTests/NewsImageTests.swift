@@ -83,7 +83,7 @@ final class NewsImageTests: XCTestCase {
         weak var observed: NewsViewModel?
         let model = NewsViewModel(defaults: defaults) { _ in
             states.append(observed?.showsSkeleton ?? false)
-            return [Article(title: "Test", description: nil, url: "https://example.com", urlToImage: nil)]
+            return NewsResponse(articles: [Article(title: "Test", description: nil, url: "https://example.com", urlToImage: nil)])
         }
         observed = model
         await model.load(online: true)

@@ -1,8 +1,19 @@
 import Foundation
 
 struct Article: Identifiable, Codable, Equatable {
-    let uuid = UUID()
-    var id: UUID { uuid }
+    var id: String {
+        guard var parts = URLComponents(string: url), let host = parts.host else { return url }
+        parts.host = host.lowercased()
+        parts.fragment = nil
+        if let items = parts.queryItems {
+            let kept = items.filter {
+                let name = $0.name.lowercased()
+                return !name.hasPrefix("utm_") && !["fbclid", "gclid"].contains(name)
+            }
+            parts.queryItems = kept.isEmpty ? nil : kept
+        }
+        return parts.string ?? url
+    }
     let title: String
     let description: String?
     let url: String
@@ -28,10 +39,25 @@ struct Article: Identifiable, Codable, Equatable {
     }
 
     static func == (lhs: Article, rhs: Article) -> Bool {
-        return lhs.url == rhs.url
+        return lhs.id == rhs.id
     }
 }
 
 struct NewsResponse: Codable {
+    static let pageSize = 20
     let articles: [Article]
+    var totalResults: Int?
+
+    func nextPage(after page: Int) -> Int? {
+        guard !articles.isEmpty else { return nil }
+        if let totalResults { return page * Self.pageSize < totalResults ? page + 1 : nil }
+        return articles.count == Self.pageSize ? page + 1 : nil
+    }
+}
+
+extension Array where Element == Article {
+    func uniqueArticles() -> [Article] {
+        var seen = Set<String>()
+        return filter { seen.insert($0.id).inserted }
+    }
 }

@@ -8,6 +8,8 @@ enum SearchSort: String, Codable {
 
 @MainActor
 final class NewsSearch: ObservableObject {
+    let pager = ArticlePager()
+
     struct Request: Equatable {
         let term: String
         let sort: SearchSort
@@ -18,6 +20,7 @@ final class NewsSearch: ObservableObject {
         let sort: SearchSort
         let date: Date
         let articles: [Article]
+        var next: Int?
     }
 
     enum State {
@@ -57,8 +60,9 @@ final class NewsSearch: ObservableObject {
     func clear() { updateHistory([]) }
 
     func search(_ request: Request, online: Bool = NetworkMonitor.shared.isConnected,
-                now: Date = Date(), fetch: (URL) async throws -> [Article] = NewsAPI.fetch) async {
+                now: Date = Date(), fetch: (URL) async throws -> NewsResponse = NewsAPI.fetch) async {
         guard !Task.isCancelled else { return }
+        pager.reset()
         let term = request.term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (3...500).contains(term.count) else {
             state = .failed("3 ile 500 karakter arasında bir arama girin.")
@@ -70,7 +74,9 @@ final class NewsSearch: ObservableObject {
         let matches: (Entry) -> Bool = { $0.term == key && $0.sort == request.sort }
         guard online else { offlineResults(key, sort: request.sort); return }
         if let hit = cache.first(where: matches), (0..<900).contains(now.timeIntervalSince(hit.date)) {
-            state = .results(hit.articles, offline: false)
+            let page = hit.next ?? NewsResponse(articles: hit.articles).nextPage(after: 1) ?? 0
+            pager.reset(url: country.searchURL(query: term, sort: request.sort), next: page > 0 ? page : nil)
+            state = .results(hit.articles.uniqueArticles(), offline: false)
             return
         }
         guard let url = country.searchURL(query: term, sort: request.sort) else {
@@ -79,9 +85,11 @@ final class NewsSearch: ObservableObject {
         }
         state = .loading
         do {
-            let articles = try await fetch(url)
+            let response = try await fetch(url)
+            let articles = response.articles.uniqueArticles()
             try Task.checkCancellation()
-            let entry = Entry(term: key, sort: request.sort, date: now, articles: articles)
+            pager.reset(url: url, next: response.nextPage(after: 1))
+            let entry = Entry(term: key, sort: request.sort, date: now, articles: articles, next: pager.next ?? 0)
             cache = cache.filter { !matches($0) } + [entry]
             state = .results(articles, offline: false)
         } catch {
@@ -92,6 +100,14 @@ final class NewsSearch: ObservableObject {
                 offlineResults(key, sort: request.sort)
             } else {
                 state = .failed("Haber yanıtı okunamadı.")
+            }
+        }
+    }
+
+    func loadMore() async {
+        await pager.load(using: NewsAPI.fetch) { batch in
+            if case .results(let current, false) = state {
+                state = .results((current + batch).uniqueArticles(), offline: false)
             }
         }
     }
@@ -108,7 +124,7 @@ final class NewsSearch: ObservableObject {
         var seen = Set<String>()
         let results = articles.filter {
             normalized($0.title + " " + ($0.description ?? "")).contains(key)
-                && seen.insert($0.url).inserted
+                && seen.insert($0.id).inserted
         }.sorted {
             if sort == .relevant {
                 let a = normalized($0.title).contains(key)

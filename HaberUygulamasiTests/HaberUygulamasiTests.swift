@@ -10,9 +10,9 @@ final class HaberUygulamasiTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var calls = 0
-        let fetch: @MainActor (URL) async throws -> [Article] = { _ in
+        let fetch: @MainActor (URL) async throws -> NewsResponse = { _ in
             calls += 1
-            return [Article(title: "News \(calls)", description: nil, url: "https://example.com", urlToImage: nil)]
+            return NewsResponse(articles: [Article(title: "News \(calls)", description: nil, url: "https://example.com", urlToImage: nil)])
         }
         let now = Date()
         let feed = NewsViewModel(country: .turkey, defaults: defaults, fetch: fetch)
@@ -53,7 +53,7 @@ final class HaberUygulamasiTests: XCTestCase {
             calls += 1
             try await Task.sleep(for: .milliseconds(50))
             if calls > 1 { throw URLError(.notConnectedToInternet) }
-            return [Article(title: "Cached", description: nil, url: "https://example.com", urlToImage: nil)]
+            return NewsResponse(articles: [Article(title: "Cached", description: nil, url: "https://example.com", urlToImage: nil)])
         }
         async let first: Void = model.load(online: true)
         async let second: Void = model.load(online: true, force: true)
@@ -120,11 +120,11 @@ extension HaberUygulamasiTests {
         let model = NewsSearch(country: .turkey, defaults: defaults)
         var count = 0
         let now = Date()
-        let fetch: (URL) async throws -> [Article] = { url in
+        let fetch: (URL) async throws -> NewsResponse = { url in
             count += 1
             XCTAssertEqual(url.path, "/v2/everything")
             XCTAssertTrue(url.absoluteString.contains("language=tr"))
-            return []
+            return NewsResponse(articles: [])
         }
         await model.search(.init(term: "ab", sort: .newest), online: true, fetch: fetch)
         XCTAssertEqual(count, 0)
@@ -159,7 +159,7 @@ extension HaberUygulamasiTests {
         let model = NewsSearch(country: .turkey, defaults: defaults)
         await model.search(.init(term: "istanbul", sort: .relevant), online: false) { _ in
             XCTFail("Unexpected network request")
-            return []
+            return NewsResponse(articles: [])
         }
         guard case .results(let items, true) = model.state else { return XCTFail() }
         XCTAssertEqual(items, [article])
@@ -192,7 +192,7 @@ extension HaberUygulamasiTests {
         var calls = 0
         let model = NewsViewModel(country: .turkey, defaults: defaults) { _ in
             calls += 1
-            return [Article(title: "Feed \(calls)", description: nil, url: "https://example.com", urlToImage: nil)]
+            return NewsResponse(articles: [Article(title: "Feed \(calls)", description: nil, url: "https://example.com", urlToImage: nil)])
         }
         await model.load(online: true)
         let offline = expectation(description: "Çevrimdışı uyarısı")

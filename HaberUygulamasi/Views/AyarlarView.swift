@@ -5,10 +5,11 @@ struct AyarlarView: View {
     @AppStorage(NewsCountry.preferenceKey) private var selectedCountry: NewsCountry = .turkey
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 Section(header: Text("Tema")) {
                     Toggle("Karanlık Mod", isOn: $isDarkMode)
+                        .accessibilityIdentifier("darkMode")
                 }
 
                 Section("Haber kaynağı") {
@@ -17,7 +18,10 @@ struct AyarlarView: View {
                             Text(LocalizedStringKey(country.label)).tag(country)
                         }
                     }
+                    .accessibilityIdentifier("countryPicker")
                 }
+
+                NotificationSettings()
             }
             .navigationTitle("Ayarlar")
         }

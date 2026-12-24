@@ -23,6 +23,7 @@ final class BookmarkStore: ObservableObject {
             bookmarkedArticles.remove(at: index)
         } else {
             bookmarkedArticles.append(article)
+            guard defaults.bool(forKey: BookmarkNotifications.preferenceKey) else { return }
             let language = country.locale.identifier
             let bundle = Bundle.main.url(forResource: language, withExtension: "lproj")
                 .flatMap { Bundle(url: $0) } ?? .main
@@ -44,14 +45,14 @@ final class BookmarkStore: ObservableObject {
     private func loadBookmarks() {
         let decoder = JSONDecoder()
         if let data = defaults.data(forKey: storageKey) {
-            bookmarkedArticles = (try? decoder.decode([Article].self, from: data)) ?? []
+            bookmarkedArticles = (try? decoder.decode([Article].self, from: data))?.uniqueArticles() ?? []
             return
         }
 
         // Migrate the old shared list once per country, including empty lists.
         guard let data = defaults.data(forKey: "bookmarkedArticles"),
               let legacy = try? decoder.decode([Article].self, from: data) else { return }
-        bookmarkedArticles = legacy.filter { Self.legacyCountry(for: $0) == country }
+        bookmarkedArticles = legacy.filter { Self.legacyCountry(for: $0) == country }.uniqueArticles()
     }
 
     private static func legacyCountry(for article: Article) -> NewsCountry {
@@ -75,7 +76,7 @@ final class BookmarkStore: ObservableObject {
         content.sound = .default
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+        let request = UNNotificationRequest(identifier: BookmarkNotifications.requestID, content: content, trigger: trigger)
 
         UNUserNotificationCenter.current().add(request)
     }

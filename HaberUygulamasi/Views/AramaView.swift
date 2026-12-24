@@ -66,12 +66,7 @@ struct AramaView: View {
                         } else {
                             ScrollView {
                                 LazyVStack(spacing: 12) {
-                                    ForEach(articles) { article in
-                                        NavigationLink { HaberDetayView(article: article) } label: {
-                                            CardView(article: article)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
+                                    NewsList(articles: articles, pager: model.pager, loadMore: model.loadMore)
                                 }.padding(.vertical)
                             }
                             .background(Color(.systemGroupedBackground))

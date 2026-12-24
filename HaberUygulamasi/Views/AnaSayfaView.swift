@@ -11,7 +11,7 @@ struct AnaSayfaView: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 10) {
                 if let errorMessage = viewModel.errorMessage {
                     Text(errorMessage)
@@ -27,10 +27,14 @@ struct AnaSayfaView: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
-                        NavigationLink(destination: GundemView(viewModel: viewModel)) { kategoriButonu("Gündem") }
-                        NavigationLink(destination: TeknolojiView()) { kategoriButonu("Teknoloji") }
-                        NavigationLink(destination: SporView()) { kategoriButonu("Spor") }
-                        NavigationLink(destination: FinansView()) { kategoriButonu("Finans") }
+                        ForEach(NewsCategory.allCases, id: \.self) { category in
+                            NavigationLink {
+                                CategoryView(category: category, general: viewModel)
+                            } label: {
+                                kategoriButonu(category.title)
+                            }
+                            .accessibilityIdentifier("category." + category.rawValue)
+                        }
                     }.padding(.horizontal)
                 }
 
@@ -80,14 +84,9 @@ struct AnaSayfaView: View {
                 }
 
                 ScrollView {
-                    VStack(spacing: 12) {
+                    LazyVStack(spacing: 12) {
                         if viewModel.showsSkeleton { NewsSkeleton() }
-                        ForEach(viewModel.articles) { article in
-                            NavigationLink(destination: HaberDetayView(article: article)) {
-                                CardView(article: article)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
+                        NewsList(articles: viewModel.articles, pager: viewModel.pager, loadMore: viewModel.loadMore)
                     }
                     .padding(.top)
                 }
