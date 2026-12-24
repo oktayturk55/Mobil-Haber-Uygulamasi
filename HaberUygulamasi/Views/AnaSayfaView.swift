@@ -37,28 +37,31 @@ struct AnaSayfaView: View {
                     ZStack {
                         TabView(selection: $currentIndex) {
                             ForEach(Array(gorselliHaberler.prefix(5).enumerated()), id: \.offset) { index, article in
-                                ZStack(alignment: .bottomLeading) {
-                                    if let imageUrl = article.urlToImage, let url = URL(string: imageUrl) {
-                                        AsyncImage(url: url) { image in
-                                            image.resizable()
-                                                .aspectRatio(contentMode: .fill)
-                                                .frame(height: 220)
-                                                .clipped()
-                                                .overlay(
-                                                    LinearGradient(
-                                                        gradient: Gradient(colors: [Color.black.opacity(0.6), Color.clear]),
-                                                        startPoint: .bottom,
-                                                        endPoint: .top
-                                                    )
-                                                )
-                                        } placeholder: { ProgressView() }
+                                NavigationLink(destination: HaberDetayView(article: article)) {
+                                    GeometryReader { geometry in
+                                        AsyncImage(url: article.urlToImage.flatMap(URL.init(string:))) { image in
+                                            image.resizable().scaledToFill()
+                                        } placeholder: {
+                                            ProgressView()
+                                        }
+                                        .frame(width: geometry.size.width, height: geometry.size.height)
+                                        .background(Color.secondary.opacity(0.3))
+                                        .overlay(LinearGradient(colors: [.black.opacity(0.75), .clear],
+                                                                startPoint: .bottom, endPoint: .top))
+                                        .overlay(alignment: .bottomLeading) {
+                                            Text(article.title)
+                                                .font(.headline)
+                                                .foregroundColor(.white)
+                                                .multilineTextAlignment(.leading)
+                                                .padding(12)
+                                                .padding(.bottom, 16)
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .contentShape(Rectangle())
                                     }
-                                    Text(article.title)
-                                        .font(.headline)
-                                        .foregroundColor(.white)
-                                        .padding(12)
+                                    .frame(height: 220)
                                 }
-                                .cornerRadius(12)
+                                .buttonStyle(.plain)
                                 .padding(.horizontal)
                                 .tag(index)
                             }

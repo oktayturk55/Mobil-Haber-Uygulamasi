@@ -31,3 +31,29 @@ final class HaberUygulamasiTests: XCTestCase {
         XCTAssertEqual(article.description, "Açıklama")
     }
 }
+
+extension HaberUygulamasiTests {
+    func testCountryBookmarks() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tr = Article(title: "Haber", description: nil, url: "https://example.com.tr/1", urlToImage: nil)
+        let de = Article(title: "Nachrichten", description: nil, url: "https://example.de/2", urlToImage: nil)
+        let us = Article(title: "The latest news from the United States", description: nil,
+                         url: "https://example.com/3", urlToImage: nil)
+        defaults.set(try JSONEncoder().encode([tr, de, us]), forKey: "bookmarkedArticles")
+        func store(_ country: NewsCountry) -> BookmarkStore {
+            BookmarkStore(country: country, defaults: defaults)
+        }
+
+        XCTAssertEqual(store(.turkey).bookmarkedArticles, [tr])
+        XCTAssertEqual(store(.usa).bookmarkedArticles, [us])
+        XCTAssertEqual(store(.germany).bookmarkedArticles, [de])
+        store(.turkey).toggleBookmark(for: tr)
+        XCTAssertTrue(store(.turkey).bookmarkedArticles.isEmpty)
+        store(.turkey).toggleBookmark(for: tr)
+        XCTAssertFalse(store(.usa).isBookmarked(tr))
+        XCTAssertFalse(store(.germany).isBookmarked(tr))
+        XCTAssertTrue(store(.turkey).isBookmarked(tr))
+    }
+}

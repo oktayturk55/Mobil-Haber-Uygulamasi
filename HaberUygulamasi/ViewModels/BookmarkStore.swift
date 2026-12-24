@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import NaturalLanguage
 import UserNotifications
 
 final class BookmarkStore: ObservableObject {
@@ -7,7 +8,13 @@ final class BookmarkStore: ObservableObject {
         didSet { saveBookmarks() }
     }
 
-    init() {
+    private let country: NewsCountry
+    private let defaults: UserDefaults
+    private var storageKey: String { "bookmarkedArticles.\(country.rawValue)" }
+
+    init(country: NewsCountry, defaults: UserDefaults = .standard) {
+        self.country = country
+        self.defaults = defaults
         loadBookmarks()
     }
 
@@ -16,7 +23,7 @@ final class BookmarkStore: ObservableObject {
             bookmarkedArticles.remove(at: index)
         } else {
             bookmarkedArticles.append(article)
-            let language = NewsCountry.selected.locale.identifier
+            let language = country.locale.identifier
             let bundle = Bundle.main.url(forResource: language, withExtension: "lproj")
                 .flatMap { Bundle(url: $0) } ?? .main
             let title = String(localized: "Favoriye Eklendi", bundle: bundle)
@@ -30,14 +37,34 @@ final class BookmarkStore: ObservableObject {
 
     private func saveBookmarks() {
         if let encoded = try? JSONEncoder().encode(bookmarkedArticles) {
-            UserDefaults.standard.set(encoded, forKey: "bookmarkedArticles")
+            defaults.set(encoded, forKey: storageKey)
         }
     }
 
     private func loadBookmarks() {
-        if let savedData = UserDefaults.standard.data(forKey: "bookmarkedArticles"),
-           let decoded = try? JSONDecoder().decode([Article].self, from: savedData) {
-            bookmarkedArticles = decoded
+        let decoder = JSONDecoder()
+        if let data = defaults.data(forKey: storageKey) {
+            bookmarkedArticles = (try? decoder.decode([Article].self, from: data)) ?? []
+            return
+        }
+
+        // Migrate the old shared list once per country, including empty lists.
+        guard let data = defaults.data(forKey: "bookmarkedArticles"),
+              let legacy = try? decoder.decode([Article].self, from: data) else { return }
+        bookmarkedArticles = legacy.filter { Self.legacyCountry(for: $0) == country }
+    }
+
+    private static func legacyCountry(for article: Article) -> NewsCountry {
+        let host = URL(string: article.url)?.host?.lowercased() ?? ""
+        if host.hasSuffix(".tr") || host == "haberturk.com" || host.hasSuffix(".haberturk.com") {
+            return .turkey
+        }
+        if host.hasSuffix(".de") { return .germany }
+        let text = [article.title, article.description].compactMap { $0 }.joined(separator: " ")
+        switch NLLanguageRecognizer.dominantLanguage(for: text) {
+        case .turkish: return .turkey
+        case .german: return .germany
+        default: return .usa
         }
     }
 
