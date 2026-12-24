@@ -95,7 +95,7 @@ class NewsViewModel: ObservableObject {
         activeRequest?.resume()
     }
 
-    private static func message(for code: String?, statusCode: Int) -> LocalizedStringKey {
+    static func message(for code: String?, statusCode: Int) -> LocalizedStringKey {
         switch code {
         case "apiKeyInvalid", "apiKeyDisabled", "apiKeyMissing": return "NewsAPI anahtarı geçersiz, devre dışı veya eksik."
         case "apiKeyExhausted", "rateLimited": return "NewsAPI kullanım sınırına ulaşıldı. Daha sonra tekrar deneyin."
@@ -106,7 +106,7 @@ class NewsViewModel: ObservableObject {
 
 }
 
-private struct NewsAPIErrorResponse: Decodable {
+struct NewsAPIErrorResponse: Decodable {
     let code: String?
 }
 

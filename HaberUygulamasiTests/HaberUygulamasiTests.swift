@@ -70,3 +70,74 @@ extension HaberUygulamasiTests {
         XCTAssertNil(old.webURL)
     }
 }
+
+extension HaberUygulamasiTests {
+    @MainActor
+    func testSearchCacheAndHistory() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = NewsSearch(country: .turkey, defaults: defaults)
+        var count = 0
+        let now = Date()
+        let fetch: (URL) async throws -> [Article] = { url in
+            count += 1
+            XCTAssertEqual(url.path, "/v2/everything")
+            XCTAssertTrue(url.absoluteString.contains("language=tr"))
+            return []
+        }
+        await model.search(.init(term: "ab", sort: .newest), online: true, fetch: fetch)
+        XCTAssertEqual(count, 0)
+        let request = NewsSearch.Request(term: "İstanbul", sort: .newest)
+        for offset in [0.0, 899, 900] {
+            await model.search(request, online: true, now: now.addingTimeInterval(offset), fetch: fetch)
+        }
+        XCTAssertEqual(count, 2)
+        await model.search(.init(term: "istanbul", sort: .relevant), online: true, fetch: fetch)
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(model.history.count, 1)
+        for i in 1...11 {
+            await model.search(.init(term: "test \(i)", sort: .newest), online: true, fetch: fetch)
+        }
+        let reopened = NewsSearch(country: .turkey, defaults: defaults)
+        XCTAssertEqual(reopened.history.count, 10)
+        XCTAssertEqual(reopened.history.first, "test 11")
+        XCTAssertTrue(NewsSearch(country: .usa, defaults: defaults).history.isEmpty)
+        reopened.remove("test 11")
+        XCTAssertEqual(reopened.history.count, 9)
+        reopened.clear()
+        XCTAssertTrue(NewsSearch(country: .turkey, defaults: defaults).history.isEmpty)
+    }
+
+    @MainActor
+    func testOfflineSearch() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let article = Article(title: "İstanbul", description: nil, url: "https://example.com", urlToImage: nil)
+        defaults.set(try JSONEncoder().encode([article, article]), forKey: "offlineArticles.v2.tr.sports")
+        let model = NewsSearch(country: .turkey, defaults: defaults)
+        await model.search(.init(term: "istanbul", sort: .relevant), online: false) { _ in
+            XCTFail("Unexpected network request")
+            return []
+        }
+        guard case .results(let items, true) = model.state else { return XCTFail() }
+        XCTAssertEqual(items, [article])
+    }
+}
+
+extension HaberUygulamasiTests {
+    func testCountrySearchFilters() throws {
+        for (country, language, domain) in [(NewsCountry.turkey, "tr", "aa.com.tr"),
+                                            (.usa, "en", "apnews.com"), (.germany, "de", "zeit.de")] {
+            let url = try XCTUnwrap(country.searchURL(query: "C++ & Köln", sort: .relevant))
+            let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+            XCTAssertEqual(value("q"), "C++ & Köln")
+            XCTAssertEqual(value("language"), language)
+            XCTAssertEqual(value("sortBy"), "relevancy")
+            XCTAssertEqual(value("searchIn"), "title,description")
+            XCTAssertTrue(value("domains")?.contains(domain) == true)
+        }
+    }
+}

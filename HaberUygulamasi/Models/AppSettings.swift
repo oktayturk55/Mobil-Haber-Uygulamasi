@@ -23,6 +23,29 @@ enum NewsCountry: String, CaseIterable {
         }
     }
 
+    private var domains: String {
+        switch self {
+        case .turkey: return "aa.com.tr,ntv.com.tr,hurriyet.com.tr,haberturk.com,sozcu.com.tr,trthaber.com,milliyet.com.tr"
+        case .germany: return "tagesschau.de,spiegel.de,zeit.de,welt.de"
+        case .usa: return "apnews.com,cnn.com,nytimes.com,usatoday.com,cnbc.com,npr.org,abcnews.go.com,nbcnews.com,cbsnews.com,foxnews.com"
+        }
+    }
+
+    func searchURL(query: String, sort: SearchSort) -> URL? {
+        var components = URLComponents(string: "https://newsapi.org/v2/everything")
+        components?.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "searchIn", value: "title,description"),
+            URLQueryItem(name: "domains", value: domains),
+            URLQueryItem(name: "language", value: locale.identifier),
+            URLQueryItem(name: "sortBy", value: sort.rawValue),
+            URLQueryItem(name: "pageSize", value: "20")
+        ]
+        let encoded = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components?.percentEncodedQuery = encoded
+        return components?.url
+    }
+
     func newsURL(category: String) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
@@ -36,9 +59,6 @@ enum NewsCountry: String, CaseIterable {
             ]
         case .turkey, .germany:
             // Everything supports publisher and language filters, but no category parameter.
-            let domains = self == .turkey
-                ? "aa.com.tr,ntv.com.tr,hurriyet.com.tr,haberturk.com,sozcu.com.tr,trthaber.com,milliyet.com.tr"
-                : "tagesschau.de,spiegel.de,zeit.de,welt.de"
             components.path = "/v2/everything"
             var items = [
                 URLQueryItem(name: "domains", value: domains),
