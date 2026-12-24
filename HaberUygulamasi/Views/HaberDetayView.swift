@@ -11,17 +11,9 @@ struct HaberDetayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let imageURL = article.urlToImage.flatMap(URL.init(string:)) {
-                    AsyncImage(url: imageURL) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFit()
-                        case .empty: ProgressView().padding()
-                        default: EmptyView()
-                        }
-                    }
+                NewsImage(address: article.urlToImage, fit: true)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
 
                 Text(article.title).font(.title2.bold())
                 VStack(alignment: .leading, spacing: 4) {

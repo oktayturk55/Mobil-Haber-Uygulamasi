@@ -1196,6 +1196,29 @@
           }
         }
       }
+    },
+    "Haberler yükleniyor": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haberler yükleniyor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading news"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten werden geladen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

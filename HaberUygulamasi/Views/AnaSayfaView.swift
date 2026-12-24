@@ -34,17 +34,19 @@ struct AnaSayfaView: View {
                     }.padding(.horizontal)
                 }
 
-                if !gorselliHaberler.isEmpty {
+                if viewModel.showsSkeleton {
+                    SkeletonBlock()
+                        .frame(height: 220)
+                        .padding(.horizontal)
+                        .padding(.vertical, 10)
+                        .accessibilityHidden(true)
+                } else if !gorselliHaberler.isEmpty {
                     ZStack {
                         TabView(selection: $currentIndex) {
                             ForEach(Array(gorselliHaberler.prefix(5).enumerated()), id: \.offset) { index, article in
                                 NavigationLink(destination: HaberDetayView(article: article)) {
                                     GeometryReader { geometry in
-                                        AsyncImage(url: article.urlToImage.flatMap(URL.init(string:))) { image in
-                                            image.resizable().scaledToFill()
-                                        } placeholder: {
-                                            ProgressView()
-                                        }
+                                        NewsImage(address: article.urlToImage)
                                         .frame(width: geometry.size.width, height: geometry.size.height)
                                         .background(Color.secondary.opacity(0.3))
                                         .overlay(LinearGradient(colors: [.black.opacity(0.75), .clear],
@@ -79,6 +81,7 @@ struct AnaSayfaView: View {
 
                 ScrollView {
                     VStack(spacing: 12) {
+                        if viewModel.showsSkeleton { NewsSkeleton() }
                         ForEach(viewModel.articles) { article in
                             NavigationLink(destination: HaberDetayView(article: article)) {
                                 CardView(article: article)

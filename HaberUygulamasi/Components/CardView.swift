@@ -18,15 +18,9 @@ struct CardView: View {
                 }
             }
             Spacer()
-            if let imageUrl = article.urlToImage, let url = URL(string: imageUrl) {
-                AsyncImage(url: url) { image in
-                    image.resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 100, height: 80)
-                        .clipped()
-                        .cornerRadius(8)
-                } placeholder: { ProgressView() }
-            }
+            NewsImage(address: article.urlToImage)
+                .frame(width: 100, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .padding()
         .background(

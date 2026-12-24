@@ -12,7 +12,8 @@ final class NewsViewModel: ObservableObject {
     private let cacheKey: String
     private var timestampKey: String { cacheKey + ".updatedAt" }
     private var needsReconnect = false
-    private var active: Task<Void, Never>?
+    var showsSkeleton: Bool { articles.isEmpty && active != nil }
+    @Published private var active: Task<Void, Never>?
     private let fetch: @MainActor (URL) async throws -> [Article]
 
     init(category: String = "general", country: NewsCountry = .selected,
