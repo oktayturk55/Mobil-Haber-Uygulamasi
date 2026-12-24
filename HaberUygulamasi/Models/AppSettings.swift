@@ -11,6 +11,10 @@ enum NewsCountry: String, CaseIterable {
         NewsCountry(rawValue: UserDefaults.standard.string(forKey: preferenceKey) ?? "") ?? .turkey
     }
 
+    var locale: Locale {
+        Locale(identifier: self == .usa ? "en" : rawValue)
+    }
+
     var label: String {
         switch self {
         case .turkey: return "Türkiye · Türkçe"

@@ -14,7 +14,7 @@ struct AyarlarView: View {
                 Section("Haber kaynağı") {
                     Picker("Ülke", selection: $selectedCountry) {
                         ForEach(NewsCountry.allCases, id: \.self) { country in
-                            Text(country.label).tag(country)
+                            Text(LocalizedStringKey(country.label)).tag(country)
                         }
                     }
                 }

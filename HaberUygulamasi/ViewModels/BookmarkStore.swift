@@ -16,7 +16,11 @@ final class BookmarkStore: ObservableObject {
             bookmarkedArticles.remove(at: index)
         } else {
             bookmarkedArticles.append(article)
-            sendLocalNotification(title: "Favoriye Eklendi", body: article.title)
+            let language = NewsCountry.selected.locale.identifier
+            let bundle = Bundle.main.url(forResource: language, withExtension: "lproj")
+                .flatMap { Bundle(url: $0) } ?? .main
+            let title = String(localized: "Favoriye Eklendi", bundle: bundle)
+            sendLocalNotification(title: title, body: article.title)
         }
     }
 

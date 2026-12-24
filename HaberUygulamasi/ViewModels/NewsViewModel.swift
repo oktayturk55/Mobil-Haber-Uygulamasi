@@ -1,10 +1,10 @@
 import Foundation
-import Combine
+import SwiftUI
 
 class NewsViewModel: ObservableObject {
     @Published var articles: [Article] = []
-    @Published private(set) var errorMessage: String?
-    @Published private(set) var noticeMessage: String?
+    @Published private(set) var errorMessage: LocalizedStringKey?
+    @Published private(set) var noticeMessage: LocalizedStringKey?
     @Published private(set) var isLoading = false
 
     private var requestID = UUID()
@@ -36,7 +36,7 @@ class NewsViewModel: ObservableObject {
 
     private func requestNews(category: String, country: NewsCountry, cacheKey: String) {
         guard let apiKey = ProcessInfo.processInfo.environment["NEWS_API_KEY"], !apiKey.isEmpty else {
-            errorMessage = "NewsAPI anahtarı ayarlanmamış. Xcode Scheme ayarlarında NEWS_API_KEY ortam değişkenini ekleyin."
+            errorMessage = "NewsAPI anahtarı ayarlanmamış."
             return
         }
 
@@ -61,8 +61,8 @@ class NewsViewModel: ObservableObject {
                     self.showConnectionMessage()
                     return
                 }
-                if let error {
-                    self.errorMessage = "Haberler yüklenemedi: \(error.localizedDescription)"
+                if error != nil {
+                    self.errorMessage = "Haberler yüklenemedi. Lütfen tekrar deneyin."
                     return
                 }
                 guard let data, let httpResponse = response as? HTTPURLResponse else {
@@ -71,7 +71,7 @@ class NewsViewModel: ObservableObject {
                 }
                 guard (200...299).contains(httpResponse.statusCode) else {
                     let apiError = try? JSONDecoder().decode(NewsAPIErrorResponse.self, from: data)
-                    self.errorMessage = Self.message(for: apiError?.code, statusCode: httpResponse.statusCode, fallback: apiError?.message)
+                    self.errorMessage = Self.message(for: apiError?.code, statusCode: httpResponse.statusCode)
                     return
                 }
                 do {
@@ -88,19 +88,19 @@ class NewsViewModel: ObservableObject {
                         UserDefaults.standard.set(encoded, forKey: cacheKey)
                     }
                 } catch {
-                    self.errorMessage = "Haber yanıtı okunamadı: \(error.localizedDescription)"
+                    self.errorMessage = "Haber yanıtı okunamadı."
                 }
             }
         }
         activeRequest?.resume()
     }
 
-    private static func message(for code: String?, statusCode: Int, fallback: String?) -> String {
+    private static func message(for code: String?, statusCode: Int) -> LocalizedStringKey {
         switch code {
-        case "apiKeyInvalid", "apiKeyDisabled", "apiKeyMissing": return "NewsAPI anahtarı geçersiz, devre dışı veya eksik. Xcode Scheme içindeki NEWS_API_KEY değerini kontrol edin."
+        case "apiKeyInvalid", "apiKeyDisabled", "apiKeyMissing": return "NewsAPI anahtarı geçersiz, devre dışı veya eksik."
         case "apiKeyExhausted", "rateLimited": return "NewsAPI kullanım sınırına ulaşıldı. Daha sonra tekrar deneyin."
-        case "parameterInvalid", "parametersMissing": return "Haber isteği API tarafından kabul edilmedi: \(fallback ?? "İstek parametrelerini kontrol edin.")"
-        default: return "NewsAPI hatası (HTTP \(statusCode)): \(fallback ?? "Lütfen daha sonra tekrar deneyin.")"
+        case "parameterInvalid", "parametersMissing": return "Haber isteği API tarafından kabul edilmedi."
+        default: return "NewsAPI hatası (HTTP \(statusCode)). Lütfen daha sonra tekrar deneyin."
         }
     }
 
@@ -108,6 +108,5 @@ class NewsViewModel: ObservableObject {
 
 private struct NewsAPIErrorResponse: Decodable {
     let code: String?
-    let message: String?
 }
 

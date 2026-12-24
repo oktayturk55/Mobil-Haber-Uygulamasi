@@ -18,7 +18,14 @@ struct HaberDetayView: View {
                 }
 
                 Text(article.title).font(.title2).foregroundColor(.primary)
-                Text(article.description ?? "Detay bulunamadı").foregroundColor(.secondary)
+                Group {
+                    if let description = article.description, !description.isEmpty {
+                        Text(description)
+                    } else {
+                        Text("Detay bulunamadı")
+                    }
+                }
+                .foregroundStyle(.secondary)
 
                 HStack {
                     Button(action: {
@@ -26,7 +33,7 @@ struct HaberDetayView: View {
                     }) {
                         HStack {
                             Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
-                            Text(isBookmarked ? "Kaydedildi" : "Kaydet")
+                            isBookmarked ? Text("Kaydedildi") : Text("Kaydet")
                         }
                         .padding().foregroundColor(.white)
                         .background(Color.blue).cornerRadius(8)

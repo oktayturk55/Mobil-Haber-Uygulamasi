@@ -91,7 +91,7 @@ struct AnaSayfaView: View {
         .onAppear { viewModel.fetchNews() }
     }
 
-    private func kategoriButonu(_ ad: String) -> some View {
+    private func kategoriButonu(_ ad: LocalizedStringKey) -> some View {
         Text(ad).font(.subheadline)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Color.blue.opacity(0.2)).cornerRadius(10)
