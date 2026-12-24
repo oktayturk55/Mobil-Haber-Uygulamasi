@@ -1,0 +1,17 @@
+# macOS and local Xcode preferences
+.DS_Store
+xcuserdata/
+*.xcuserstate
+
+# Build and test output
+DerivedData/
+build/
+.build/
+*.xcresult
+*.xcarchive
+
+# Local configuration
+.env
+.env.*
+!.env.example
+Secrets.xcconfig
