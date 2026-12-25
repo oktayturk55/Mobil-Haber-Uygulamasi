@@ -16,7 +16,7 @@ Mobil Haber Uygulaması is a native iOS news application developed with SwiftUI 
 
 ## 📱 Screenshots
 
-These iPhone simulator screenshots use sample headlines and original illustrations.
+These screenshots show real articles and publisher images loaded in the iPhone simulator.
 
 | Home | Article Details | Search |
 | :---: | :---: | :---: |

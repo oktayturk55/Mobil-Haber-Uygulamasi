@@ -16,7 +16,7 @@ Mobil Haber Uygulaması, SwiftUI ve MVVM mimarisiyle iOS için geliştirildi. T�
 
 ## 📱 Ekran Görüntüleri
 
-iPhone simülatöründen alınan bu görüntülerde örnek haberler ve özgün çizimler kullanıldı.
+Bu ekran görüntüleri iPhone simülatöründe, uygulamanın yüklediği gerçek haberler ve yayıncı görselleriyle alındı.
 
 | Ana Sayfa | Haber Detayı | Arama |
 | :---: | :---: | :---: |
